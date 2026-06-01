@@ -1,0 +1,93 @@
+CONCLUSIONES - EJERCICIO 2: PRUEBAS DE API REST CON KARATE
+
+APIs ANALIZADAS:
+- Signup: https://api.demoblaze.com/signup
+- Login:  https://api.demoblaze.com/login
+
+HALLAZGOS POR ENDPOINT:
+
+SIGNUP - POST /signup
+
+Caso 1: Crear nuevo usuario
+  - Entrada: username --> nuevo_usuario y password --> Pass1234! 
+  - HTTP Status: 200 OK
+  - Respuesta: string vacío o "dummy" según el estado del servidor
+  - Observación: La API no retorna el usuario creado ni un ID, solo confirma
+    con respuesta vacía. No hay un código 201 Created que sería el estándar REST.
+
+Caso 2: Usuario ya existente
+  - Entrada: username --> usuario_repetido y password --> Pass1234!" 
+  - HTTP Status: 200 OK
+  - Respuesta: "This user already exist."
+  - Hallazgo [BUG]: La API debería retornar HTTP 409 Conflict para un usuario
+    duplicado, pero retorna 200, lo cual no sigue las convenciones REST estándar.
+    Esto obliga a que el cliente valide el cuerpo de la respuesta en lugar del
+    código de estado HTTP.
+
+LOGIN - POST /login
+
+Caso 3: Credenciales correctas
+  - Entrada: username --> usuario_valido yy password --> <base64_encoded>
+  - HTTP Status: 200 OK
+  - Respuesta: "Auth_<token>" (token de sesión)
+  - Observación: El token sigue el formato "Auth_<valor>" y es requerido para
+    operaciones posteriopres agregar al carrito, etc. No se encontró documentación
+    oficial sobre la expiración del token.
+
+Caso 4: Credenciales incorrectas
+  - Entrada: username  --> usuario_invalido y password  --> <base64_encoded>
+  - HTTP Status: 200 OK
+  - Respuesta: "User does not exist."
+  - Hallazgo [BUG]: La API debería retornar HTTP 401 Unauthorized para credenciales
+    inválidas, pero retorna 200. Mismo antipatrón que en signup.
+
+HALLAZGOS GENERALES DE LA API:
+
+1. BUG - SEVERIDAD MEDIA Códigos HTTP no estándar:
+   La API siempre retorna HTTP 200 independientemente del resultado de la operación.
+   Los errores se comunican a través del cuerpo de la respuesta como texto plano,
+   lo cual no sigue las convenciones REST RFC 7231. Esto dificulta el manejo de
+   errores en los clientes consumidores.
+
+2. BUG - SEVERIDAD ALTA Contraseña en Base64 no es cifrado:
+   El endpoint /login requiere la contraseña codificada en Base64. Base64 es una
+   codificación, NO un cifrado. Cualquier interceptor de tráfico puede decodificar
+   la contraseña trivialmente. Se recomienda implementar HTTPS obligatorio y hashing
+   de contraseñas en el servidor bcrypt, Argon2.
+
+3. OBSERVACIÓN Ausencia de rate limiting:
+   No se detectó ningún mecanismo de rate limiting en los endpoints. Esto podría
+   permitir ataques de fuerza bruta contra el endpoint /login.
+
+4. OBSERVACIÓN No hay validación de complejidad de contraseña:
+   El endpoint /signup acepta contraseñas simples como "1", "a" o incluso cadenas
+   vacías sin rechazarlas.
+
+5. OBSERVACIÓN Content-Type de respuesta inconsistente:
+   Aunque el request se envía con Content-Type: application/json, la respuesta
+   es texto plano en algunos casos y puede variar.
+
+DECISIONES DE DISEÑO EN LA AUTOMATIZACIÓN:
+¿
+
+1. Se utilizó Karate DSL por su sintaxis legible y su integración nativa con JUnit 5,
+   eliminando la necesidad de código Java para las pruebas de API.
+
+2. Se implementó karate-config.js para centralizar la configuración base URL, timeouts,
+   facilitando el cambio de entorno dev/staging/prod sin modificar los feature files.
+
+3. Los escenarios están diseñados para ser independientes entre sí, creando usuarios
+   únicos para evitar colisiones en ejecuciones paralelas.
+
+4. Se documentó el comportamiento real de la API (respuestas con HTTP 200 en todos los
+   casos) para que las aserciones sean correctas y no fallen por expectativas de
+   estándares REST que la API no cumple.
+
+CONCLUSIÓN GENERAL:
+Las pruebas REST con Karate permitieron identificar comportamientos no estándar en la
+API de DemoBlaze, en particular el uso incorrecto de los códigos de estado HTTP y
+debilidades de seguridad en el manejo de contraseñas.
+
+Karate demostró ser una herramienta eficiente para este tipo de pruebas, permitiendo
+escribir escenarios legibles sin necesidad de código Java extensso. Los reportes
+generados ofrecen visibilidad completa de los request/response de cada escenario.
